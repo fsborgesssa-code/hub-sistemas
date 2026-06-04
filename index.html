@@ -5,25 +5,224 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Hub de Sistemas</title>
   <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
     body {
-      margin: 0;
       font-family: 'Segoe UI', sans-serif;
       background: linear-gradient(to right, #0A1128, #1E1040);
       color: white;
       min-height: 100vh;
+    }
+
+    /* ── Header ── */
+    header {
+      height: 60px;
+      background: linear-gradient(90deg, #1A4B82, #7C3AED);
+      display: flex;
+      align-items: center;
+      padding: 0 24px;
+      gap: 16px;
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      box-shadow: 0 4px 18px rgba(0,0,0,.4);
+    }
+    header h1 { font-size: 16px; font-weight: 800; }
+    header p  { font-size: 11px; color: rgba(255,255,255,.6); margin-top: 2px; }
+
+    input[type="text"] {
+      flex: 1;
+      max-width: 400px;
+      padding: 7px 14px;
+      border-radius: 9px;
+      border: 1.5px solid rgba(255,255,255,.25);
+      background: rgba(255,255,255,.12);
+      color: white;
+      font-size: 13px;
+      outline: none;
+      margin-left: auto;
+    }
+    input[type="text"]::placeholder { color: rgba(255,255,255,.45); }
+
+    /* ── Grid de cards ── */
+    #grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+      gap: 10px;
+      padding: 20px;
+    }
+
+    /* ── Card ── */
+    .card {
+      background: rgba(255,255,255,.05);
+      border: 1.5px solid rgba(255,255,255,.1);
+      border-radius: 10px;
+      overflow: hidden;
+      text-decoration: none;
+      color: white;
+      display: flex;
+      flex-direction: column;
+      transition: transform .2s, box-shadow .2s;
+    }
+    .card:hover {
+      transform: translateY(-4px);
+      box-shadow: 0 8px 24px rgba(0,0,0,.4);
+    }
+    .card-topo {
+      height: 4px;
+      background: #06B6D4;
+    }
+    .card-thumb {
+      width: 100%;
+      aspect-ratio: 16/9;
+      background: #0e1535;
+      overflow: hidden;
       display: flex;
       align-items: center;
       justify-content: center;
     }
-    h1 { font-size: 32px; }
-    p  { color: #94A3B8; }
+    .card-thumb img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+    .card-thumb .sem-imagem {
+      font-size: 9px;
+      font-weight: 800;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      color: #06B6D4;
+      opacity: .5;
+      text-align: center;
+      padding: 8px;
+    }
+    .card-nome {
+      padding: 8px 10px;
+      font-size: 11px;
+      font-weight: 800;
+      text-align: center;
+      color: #06B6D4;
+      border-top: 1.5px solid rgba(6,182,212,.2);
+      background: rgba(6,182,212,.05);
+    }
+
+    /* ── Estados ── */
+    #status {
+      text-align: center;
+      padding: 80px 20px;
+      color: rgba(255,255,255,.5);
+      font-size: 14px;
+    }
   </style>
 </head>
 <body>
-  <div style="text-align:center;">
+
+<header>
+  <div>
     <h1>Hub de Sistemas</h1>
     <p>Experiência do Candidato · UniFTC / UNEX</p>
-    <p id="status">Conectando à planilha...</p>
   </div>
+  <input type="text" id="busca" placeholder="Buscar por nome..." oninput="filtrar(this.value)">
+</header>
+
+<div id="status">Carregando links...</div>
+<div id="grid" style="display:none;"></div>
+
+<script>
+  // ── URL da planilha publicada como CSV ────────────────────────
+  var URL_PLANILHA = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vTey6ZHPIe3Wj_irRdLo4QVoN3quyiOgkufC83Hn0MiCPxKzHSKB94_fB2yyAs1MdPXPm86diRnFt_J/pub?gid=0&single=true&output=csv';
+
+  var todosOsLinks = []; // guarda todos para o filtro de busca
+
+  // ── 1. Busca o CSV ao carregar a página ───────────────────────
+  fetch(URL_PLANILHA)
+    .then(function(resposta) {
+      return resposta.text(); // converte para texto
+    })
+    .then(function(texto) {
+      var dados = parsearCSV(texto);
+      todosOsLinks = dados;
+      exibirCards(dados);
+    })
+    .catch(function(erro) {
+      document.getElementById('status').textContent = 'Erro ao carregar: ' + erro.message;
+    });
+
+  // ── 2. Converte o texto CSV em uma lista de objetos ───────────
+  function parsearCSV(texto) {
+    var linhas = texto.trim().split('\n');
+    var resultado = [];
+
+    // Começa do índice 1 para pular o cabeçalho
+    for (var i = 1; i < linhas.length; i++) {
+      var cols = dividirLinha(linhas[i]);
+      var link   = (cols[0] || '').trim();
+      var titulo = (cols[2] || '').trim();
+      if (!link || !titulo) continue; // pula linhas vazias
+
+      resultado.push({
+        link   : link,
+        setor  : (cols[1] || '').trim(),
+        titulo : titulo,
+        imagem : (cols[3] || '').trim(),
+        tipo   : (cols[4] || '').trim()
+      });
+    }
+    return resultado;
+  }
+
+  // ── 3. Divide uma linha CSV respeitando aspas ─────────────────
+  function dividirLinha(linha) {
+    var cols = [], atual = '', dentroAspas = false;
+    for (var i = 0; i < linha.length; i++) {
+      var c = linha[i];
+      if (c === '"') { dentroAspas = !dentroAspas; }
+      else if (c === ',' && !dentroAspas) { cols.push(atual); atual = ''; }
+      else { atual += c; }
+    }
+    cols.push(atual);
+    return cols;
+  }
+
+  // ── 4. Monta os cards na tela ─────────────────────────────────
+  function exibirCards(lista) {
+    var grid   = document.getElementById('grid');
+    var status = document.getElementById('status');
+
+    if (!lista.length) {
+      status.textContent = 'Nenhum link encontrado.';
+      return;
+    }
+
+    var html = '';
+    lista.forEach(function(item) {
+      var imgHtml = item.imagem
+        ? '<img src="' + item.imagem + '" alt="' + item.titulo + '" onerror="this.style.display=\'none\'">'
+        : '<div class="sem-imagem">' + item.titulo + '</div>';
+
+      html +=
+        '<a class="card" href="' + item.link + '" target="_blank" rel="noopener">' +
+          '<div class="card-topo"></div>' +
+          '<div class="card-thumb">' + imgHtml + '</div>' +
+          '<div class="card-nome">' + item.titulo + '</div>' +
+        '</a>';
+    });
+
+    grid.innerHTML = html;
+    grid.style.display = 'grid';
+    status.style.display = 'none';
+  }
+
+  // ── 5. Filtra os cards pela busca ─────────────────────────────
+  function filtrar(texto) {
+    var termo = texto.toLowerCase().trim();
+    if (!termo) { exibirCards(todosOsLinks); return; }
+    var filtrado = todosOsLinks.filter(function(item) {
+      return (item.titulo + ' ' + item.setor + ' ' + item.tipo)
+        .toLowerCase().indexOf(termo) > -1;
+    });
+    exibirCards(filtrado);
+  }
+</script>
 </body>
 </html>
